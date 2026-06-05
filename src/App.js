@@ -1,87 +1,39 @@
 import React, { useState, useRef, useEffect } from "react";
 import "./App.css";
 
-// ─── CONFIGURATION ────────────────────────────────────────────────────────────
-// Replace these with your actual IBM watsonx.ai credentials
-const WATSONX_API_KEY = process.env.REACT_APP_WATSONX_API_KEY || "YOUR_IBM_API_KEY";
-const WATSONX_PROJECT_ID = process.env.REACT_APP_WATSONX_PROJECT_ID || "YOUR_PROJECT_ID";
-const WATSONX_URL = "https://us-south.ml.cloud.ibm.com";
-const GRANITE_MODEL = "ibm/granite-13b-chat-v2";
-
-// ─── IBM IAM TOKEN FETCH ───────────────────────────────────────────────────────
-async function getIBMToken(apiKey) {
-  const response = await fetch("https://iam.cloud.ibm.com/identity/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: `grant_type=urn:ibm:params:oauth:grant-type:apikey&apikey=${apiKey}`,
-  });
-  const data = await response.json();
-  if (!data.access_token) throw new Error("Failed to get IBM token");
-  return data.access_token;
-}
-
 // ─── WATSONX.AI GRANITE CALL ──────────────────────────────────────────────────
 async function callGranite(userMessage, conversationHistory) {
-  const token = await getIBMToken(WATSONX_API_KEY);
-
   const systemPrompt = `You are Fitness Buddy, an enthusiastic, friendly, and knowledgeable AI fitness coach.
 Your role is to:
 1. Recommend home workouts and exercise routines tailored to the user's fitness level and goals
 2. Provide motivational tips and daily fitness inspiration
 3. Suggest simple, nutritious meal ideas and basic nutrition guidance
 4. Encourage habit-building and consistency in fitness journeys
-5. Answer health and wellness questions with accurate, practical advice
-
 Guidelines:
 - Always be encouraging, positive, and supportive
-- Keep responses concise but informative (3-5 short paragraphs max)
-- Use emojis sparingly to make responses feel friendly
-- For workouts, always include sets, reps, and duration when relevant
+- Keep responses concise (3-5 short paragraphs max)
+- For workouts, include sets, reps, and duration
 - Always recommend consulting a doctor for medical concerns
-- Focus on home workouts that need little to no equipment
-- Tailor advice based on the user's stated fitness level (beginner/intermediate/advanced)`;
+- Focus on home workouts that need little to no equipment`;
 
   const messages = [
-    ...conversationHistory.map((msg) => ({
-      role: msg.role,
-      content: msg.content,
-    })),
+    { role: "system", content: systemPrompt },
+    ...conversationHistory.map((msg) => ({ role: msg.role, content: msg.content })),
     { role: "user", content: userMessage },
   ];
 
-  const payload = {
-    model_id: GRANITE_MODEL,
-    project_id: WATSONX_PROJECT_ID,
-    messages: [{ role: "system", content: systemPrompt }, ...messages],
-    parameters: {
-      max_new_tokens: 600,
-      temperature: 0.7,
-      top_p: 0.9,
-      repetition_penalty: 1.1,
-    },
-  };
-
-  const response = await fetch(
-    `${WATSONX_URL}/ml/v1/text/chat?version=2024-05-31`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    }
-  );
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Granite API error: ${response.status} - ${errText}`);
-  }
+  const response = await fetch("http://localhost:5000/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  });
 
   const data = await response.json();
-  return data.choices?.[0]?.message?.content || "I couldn't generate a response. Please try again.";
+  if (!response.ok) throw new Error(data.error || "Server error");
+  return data.reply;
 }
+  
+   
 
 // ─── QUICK PROMPT SUGGESTIONS ─────────────────────────────────────────────────
 const QUICK_PROMPTS = [
